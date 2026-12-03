@@ -115,10 +115,13 @@ The optional label test requires PyMuPDF and the native ZXing-C 2.3 library (Lin
 **Updating an existing Live installation:** Deploy the updated `desk` Edge Function and publish the frontend together. The attendance toggle reuses the existing versioned transaction and audit tables. Existing open visits remain valid.
 
 ## Circulation update
-Publish the frontend and deploy both `desk` and `mail` Edge Functions. Keep the `supabase/functions/_shared/` folder in the static site and .nojekyll at the root. The receipt viewer imports its shared PDF and QR modules from this folder. Runtime credentials remain in Supabase Secrets. The existing JSONB records, atomic versioned commit and unique open-copy index support this change without an additional SQL migration.
+Publish the frontend and deploy both `desk` and `mail` Edge Functions. The published frontend loads its prebuilt JavaScript from assets/library-app. Keep that folder intact. Runtime credentials remain in Supabase Secrets. The existing JSONB records, atomic versioned commit and unique open-copy index support this change without an additional SQL migration.
 
 The issue QR contains a random transaction token. The authenticated return action verifies the student, original issue transaction and currently open copy loans. A later loan of the same copy has a different transaction. Successful issue and return transactions enqueue PDF mail separately. Demo Mode simulates delivery. The return PDF lists every loan still outstanding for the student when that return committed.
 
 Standard receipt PDFs include vector QR modules and can be generated offline. For non-Western text the renderer loads pdfmake 0.2.20 with embedded Noto fonts for Latin, Tamil and Devanagari. The browser has a canvas fallback. The hosted Unicode rendering path requires the pinned npm dependency to be available to the Edge build.
 
 Run `node --test tests/*.test.mjs` and `node tests/circulation-workflow.mjs`. The latter requires the Python dependencies listed for the label test. It renders the actual issue PDF, decodes its QR with ZXing and passes the decoded text to the return scanner callback. See tests/results.txt for execution coverage.
+
+## GitHub Pages startup fix
+Upload all extracted files together with index.html at the publishing root. The browser loads only public .js assets and never imports backend folders. The public modules are included. Developers editing js/*.mjs or the shared receipt code can regenerate them with python tools/build-pages.py before publishing. Keep your existing js/config.js values when updating a live installation.
