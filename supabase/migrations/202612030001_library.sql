@@ -1,0 +1,73 @@
+begin;
+create table public.library_settings(singleton boolean primary key default true check(singleton),version bigint not null default 0,data jsonb not null default '{}');
+insert into public.library_settings(singleton) values(true);
+create table public.students(id text primary key,data jsonb not null check(data ? 'id' and data->>'id'=id),created_at timestamptz not null default now(),updated_at timestamptz not null default now(),check(length(id)>0), check(jsonb_typeof(data->'active')='boolean'));
+create table public.staff_profiles(id text primary key,data jsonb not null check(data ? 'id' and data->>'id'=id),created_at timestamptz not null default now(),updated_at timestamptz not null default now(),auth_id uuid generated always as ((data->>'id')::uuid) stored references auth.users(id), check(data->>'role' in ('security','librarian','inventory','admin')));
+create table public.books(id text primary key,data jsonb not null check(data ? 'id' and data->>'id'=id),created_at timestamptz not null default now(),updated_at timestamptz not null default now(),check(length(id)>0));
+create table public.book_copies(id text primary key,data jsonb not null check(data ? 'id' and data->>'id'=id),created_at timestamptz not null default now(),updated_at timestamptz not null default now(),book_id text generated always as (data->>'book') stored not null references public.books(id), check(data->>'condition' in ('Good','Lost','Damaged','Under Maintenance')));
+create table public.stock_entries(id text primary key,data jsonb not null check(data ? 'id' and data->>'id'=id),created_at timestamptz not null default now(),updated_at timestamptz not null default now(),book_id text generated always as (data->>'book') stored not null references public.books(id));
+create table public.attendance(id text primary key,data jsonb not null check(data ? 'id' and data->>'id'=id),created_at timestamptz not null default now(),updated_at timestamptz not null default now(),student_id text generated always as (data->>'student') stored not null references public.students(id));
+create table public.borrowing_transactions(id text primary key,data jsonb not null check(data ? 'id' and data->>'id'=id),created_at timestamptz not null default now(),updated_at timestamptz not null default now(),student_id text generated always as (data->>'student') stored not null references public.students(id));
+create table public.borrowing_items(id text primary key,data jsonb not null check(data ? 'id' and data->>'id'=id),created_at timestamptz not null default now(),updated_at timestamptz not null default now(),student_id text generated always as (data->>'student') stored not null references public.students(id), copy_id text generated always as (data->>'copy') stored not null references public.book_copies(id),transaction_id text generated always as (data->>'transaction') stored not null references public.borrowing_transactions(id),returned_in text generated always as (data->>'returnTransaction') stored references public.borrowing_transactions(id));
+create table public.receipts(id text primary key,data jsonb not null check(data ? 'id' and data->>'id'=id),created_at timestamptz not null default now(),updated_at timestamptz not null default now(),foreign key(id) references public.borrowing_transactions(id));
+create table public.notifications(id text primary key,data jsonb not null check(data ? 'id' and data->>'id'=id),created_at timestamptz not null default now(),updated_at timestamptz not null default now(),loan_id text generated always as (data->>'loan') stored references public.borrowing_items(id));
+create table public.audit_logs(id text primary key,data jsonb not null check(data ? 'id' and data->>'id'=id),created_at timestamptz not null default now(),updated_at timestamptz not null default now(),check(length(data->>'action')>0));
+alter table public.library_settings enable row level security;
+revoke all on public.library_settings from public,anon,authenticated;
+grant select,insert,update on public.library_settings to service_role;
+alter table public.students enable row level security;
+revoke all on public.students from public,anon,authenticated;
+grant select,insert,update on public.students to service_role;
+alter table public.staff_profiles enable row level security;
+revoke all on public.staff_profiles from public,anon,authenticated;
+grant select,insert,update on public.staff_profiles to service_role;
+alter table public.books enable row level security;
+revoke all on public.books from public,anon,authenticated;
+grant select,insert,update on public.books to service_role;
+alter table public.book_copies enable row level security;
+revoke all on public.book_copies from public,anon,authenticated;
+grant select,insert,update on public.book_copies to service_role;
+alter table public.stock_entries enable row level security;
+revoke all on public.stock_entries from public,anon,authenticated;
+grant select,insert,update on public.stock_entries to service_role;
+alter table public.attendance enable row level security;
+revoke all on public.attendance from public,anon,authenticated;
+grant select,insert,update on public.attendance to service_role;
+alter table public.borrowing_transactions enable row level security;
+revoke all on public.borrowing_transactions from public,anon,authenticated;
+grant select,insert,update on public.borrowing_transactions to service_role;
+alter table public.borrowing_items enable row level security;
+revoke all on public.borrowing_items from public,anon,authenticated;
+grant select,insert,update on public.borrowing_items to service_role;
+alter table public.receipts enable row level security;
+revoke all on public.receipts from public,anon,authenticated;
+grant select,insert,update on public.receipts to service_role;
+alter table public.notifications enable row level security;
+revoke all on public.notifications from public,anon,authenticated;
+grant select,insert,update on public.notifications to service_role;
+alter table public.audit_logs enable row level security;
+revoke all on public.audit_logs from public,anon,authenticated;
+grant select,insert,update on public.audit_logs to service_role;
+create unique index one_visit on public.attendance(student_id) where data->>'exit' is null;
+create unique index one_loan on public.borrowing_items(copy_id) where data->>'returned' is null;
+create index history on public.borrowing_items(student_id);
+create index stock_by_edition on public.book_copies(book_id);
+create index email_queue on public.notifications((data->>'status'));
+create function public.desk_snapshot() returns jsonb language sql stable security invoker set search_path='' as $$
+select jsonb_build_object('version',version,'settings',data,'students',(select coalesce(jsonb_agg(t.data order by t.created_at,t.id),'[]') from public.students t),'staff_profiles',(select coalesce(jsonb_agg(t.data order by t.created_at,t.id),'[]') from public.staff_profiles t),'books',(select coalesce(jsonb_agg(t.data order by t.created_at,t.id),'[]') from public.books t),'book_copies',(select coalesce(jsonb_agg(t.data order by t.created_at,t.id),'[]') from public.book_copies t),'stock_entries',(select coalesce(jsonb_agg(t.data order by t.created_at,t.id),'[]') from public.stock_entries t),'attendance',(select coalesce(jsonb_agg(t.data order by t.created_at,t.id),'[]') from public.attendance t),'borrowing_transactions',(select coalesce(jsonb_agg(t.data order by t.created_at,t.id),'[]') from public.borrowing_transactions t),'borrowing_items',(select coalesce(jsonb_agg(t.data order by t.created_at,t.id),'[]') from public.borrowing_items t),'receipts',(select coalesce(jsonb_agg(t.data order by t.created_at,t.id),'[]') from public.receipts t),'notifications',(select coalesce(jsonb_agg(t.data order by t.created_at,t.id),'[]') from public.notifications t),'audit_logs',(select coalesce(jsonb_agg(t.data order by t.created_at,t.id),'[]') from public.audit_logs t)) from public.library_settings where singleton
+$$;
+create function public.desk_commit(expected bigint,changes jsonb,settings_patch jsonb) returns boolean language plpgsql security invoker set search_path='' as $$
+declare tab text;
+begin
+update public.library_settings set version=version+1,data=coalesce(settings_patch,data) where singleton and version=expected;
+if not found then return false;end if;
+foreach tab in array array['students','staff_profiles','books','book_copies','stock_entries','attendance','borrowing_transactions','borrowing_items','receipts','notifications','audit_logs'] loop
+if jsonb_array_length(coalesce(changes->tab,'[]'))>0 then
+execute format('insert into public.%I(id,data) select x->>''id'',x from jsonb_array_elements($1) x on conflict(id) do update set data=excluded.data,updated_at=now()',tab) using changes->tab;
+end if;
+end loop;
+return true;
+end $$;
+revoke all on function public.desk_snapshot(),public.desk_commit(bigint,jsonb,jsonb) from public,anon,authenticated;
+grant execute on function public.desk_snapshot(),public.desk_commit(bigint,jsonb,jsonb) to service_role;
+commit;

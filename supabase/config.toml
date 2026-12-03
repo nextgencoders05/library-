@@ -1,0 +1,5 @@
+project_id = "smart-library"
+[functions.desk]
+verify_jwt = false
+[functions.mail]
+verify_jwt = false
