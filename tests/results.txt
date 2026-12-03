@@ -1,20 +1,21 @@
-✔ Demo login, role projection, retry-safe inventory and competing issue operations (26.242463ms)
-✔ Live authentication network failure never opens a demo session (2.874011ms)
-✔ Code 128B checksum, stop character and quiet zones for a leading-zero ID (3.941649ms)
-✔ Manual scanner retains leading zeros and permission-denied camera reports error (2.62939ms)
-✔ Edge validates Auth user, denies escalation, rechecks CAS conflicts and retries queued receipt (105.511191ms)
-✔ Seed contains 30 students, 50 editions, 150 copies, overdue and completed loans (11.881109ms)
-✔ Registration through return, receipts and repeat-safe reminders (4.969507ms)
-✔ Desk roles, invalid IDs, limits and duplicate basket (4.041845ms)
-✔ Restocking preserves the loans of existing copies (5.94482ms)
-ℹ tests 9
+✔ Demo login, role projection, retry-safe inventory and competing issue operations (28.223476ms)
+✔ Live authentication network failure never opens a demo session (2.43741ms)
+✔ Code 128B checksum, stop character and quiet zones for a leading-zero ID (5.445402ms)
+✔ Manual scanner retains leading zeros and permission-denied camera reports error (2.523323ms)
+✔ Live domain replay after a lost response returns original result, including after another scan (3.491558ms)
+✔ Security desk handles mixed IDs, manual double-submit, camera presence, re-entry, storage failure and reload (3312.252461ms)
+✔ Edge validates Auth user, denies escalation, rechecks CAS conflicts and retries queued receipt (96.832217ms)
+✔ Seed contains 30 students, 50 editions, 150 copies, overdue and completed loans (10.174271ms)
+✔ Registration through return, receipts and repeat-safe reminders (4.817689ms)
+✔ Desk roles, invalid IDs, limits and duplicate basket (4.519776ms)
+✔ Restocking preserves the loans of existing copies (3.627023ms)
+ℹ tests 11
 ℹ suites 0
-ℹ pass 9
+ℹ pass 11
 ℹ fail 0
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 4179.792966
+ℹ duration_ms 7467.551529
 PASS: ZXing decoded all five sample labels from the rendered A4 sheet: ['001029', '001030', '9780000000491', 'LIB-TML-00149', 'LIB-TML-00150']
-PASS: static entry assets and relative JavaScript imports resolved; browser/server rule files match.
-UI walkthrough attempted: Chromium executable missing. Hosted database, real email, and physical camera acceptance tests remain pending.
+Attendance input and persistence tests used simulated camera decoder callbacks, DOM controls and browser storage. The Chromium walkthrough was attempted but its executable was missing. Physical-camera and hosted Supabase tests were not run.

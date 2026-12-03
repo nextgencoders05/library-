@@ -113,7 +113,7 @@ export async function change(action, payload) {
     localStorage.setItem(key, JSON.stringify(s));
     return r;
   };
-  return navigator.locks ? navigator.locks.request(key, work) : work();
+  return navigator.locks ? navigator.locks.request(key, action === 'attendanceScan' ? async () => work() : work) : work();
 }
 export function reset() {
   demand(!live && session()?.role === 'admin', 'Demo admin only');

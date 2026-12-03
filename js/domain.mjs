@@ -34,6 +34,7 @@ const required = (x, fields) => fields.forEach(k => demand(typeof x[k] === 'stri
 const integer = (v, min, max) => demand(Number.isInteger(+v) && +v >= min && +v <= max, 'Value must be a whole number between ' + min + ' and ' + max);
 const allowed = {
   edition: ["inventory", "librarian"],
+  attendanceScan: ['security'],
   checkin: ['security'],
   checkout: ['security'],
   issue: ['librarian'],
@@ -49,6 +50,7 @@ export function apply(s, role, act, p = {}, now = new Date().toISOString(), acto
     const prior = s.audit_logs.find(x => x.requestId === requestId && x.actor === actor);
     if (prior) {
       demand(prior.action === act, 'Request ID conflict');
+      if (act === 'attendanceScan') demand(prior.result.student === p.student, 'Scan ID belongs to another student');
       return prior.result;
     }
   }
@@ -132,6 +134,18 @@ export function apply(s, role, act, p = {}, now = new Date().toISOString(), acto
     const c = row(s, 'book_copies', p.copy);
     demand(cond.includes(p.condition) && !openLoans(s).some(l => l.copy === c.id), 'Return this copy before changing its condition');
     c.condition = p.condition;
+  } else if (act === 'attendanceScan') {
+    demand(requestId, 'Missing scan ID');
+    const student = row(s, 'students', p.student);
+    let visit = activeVisit(s, student.id);
+    if (visit) {
+      visit.exit = now;
+    } else {
+      demand(student.active, 'Student account is inactive');
+      visit = { id, student: student.id, entry: now, exit: null };
+      add('attendance', visit);
+    }
+    result = { student: student.id, name: student.name, entry: visit.entry, exit: visit.exit };
   } else if (act === 'checkin' || act === 'checkout') {
     const a = row(s, 'students', p.student),
       v = activeVisit(s, a.id);

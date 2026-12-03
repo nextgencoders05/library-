@@ -21,9 +21,9 @@ The demo starts with 30 students, 50 editions and 150 individually labelled copi
 ## Five-minute demonstration
 
 - Print **assets/demo-labels.pdf** at actual size. The signed-in sidebar links to this sheet. Start with student **001030** and copy **LIB-TML-00150**. Keep register numbers as text.
-- At **Login / Logout**, select Check-in. Scan or type 001030. The profile shows the entry time. A repeat scan reports the active visit.
+- At **Login / Logout**, select **Open Camera** or use **Enter Register Number**. Scan or type 001030 to check in. Remove the card fully before presenting it again.
 - At **Book Sector**, identify 001030, choose Issue Book and scan LIB-TML-00150. Set the basket quantity to the number of distinct copies. Preview and confirm. The receipt supports printing and a PDF download. To read another receipt later, a librarian can rescan the student and an admin can use Reports → Transactions.
-- At **Login / Logout**, select Check-out, identify the student, scan each visible carried copy, then confirm. A student without books can check out directly after staff verification. An unauthorized copy blocks completion until staff remove it and restart verification. The desk relies on visual inspection of carried books. Bag storage is subject to college policy.
+- At **Login / Logout**, submit 001030 again to close its open visit automatically. The desk shows exit time and visit duration. A later submission starts a new visit.
 - At **Book Sector**, identify the student again and select Return Book. Scan matching copies, choose each condition and confirm. Returned damaged, lost or maintenance copies stay unavailable. Daily fines use whole Asia/Kolkata calendar days after the due date.
 - At **Entry Books**, scan **9780000000491** to add stock to an existing edition. A new ISBN opens the edition form. Choose manual registration when there is no publisher code. Print the generated labels. Find a title, ISBN or copy under **Copy labels & condition** to replace damaged labels or update a copy's condition.
 - In **Admin → Students**, add a student or import **assets/student-template.csv**. Set the register column to Text in spreadsheet software. Duplicate registration aborts the batch. Search the table to print a group of IDs. Deactivation preserves attendance and loan history.
@@ -111,3 +111,5 @@ The optional label test requires PyMuPDF and the native ZXing-C 2.3 library (Lin
 - Scheduling Edge Functions with Cron, pg_net and Vault: https://supabase.com/docs/guides/functions/schedule-functions
 - Resend idempotency: https://resend.com/docs/dashboard/emails/idempotency-keys
 - GitHub Pages publishing sources: https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site
+
+**Updating an existing Live installation:** Deploy the updated `desk` Edge Function and publish the frontend together. The attendance toggle reuses the existing versioned transaction and audit tables. Existing open visits remain valid.

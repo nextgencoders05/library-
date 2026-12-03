@@ -15,7 +15,7 @@ export function stop() {
     v.classList.remove('on');
   }
 }
-export const scanner = title => '<section class="scan" id="scan"><h2>' + title + '</h2><p>Scan a label or enter its code below.</p><video id="camera" muted playsinline></video><form id="manual"><input aria-label="Barcode" name="code" autocomplete="off" placeholder="Enter barcode" required><button>Read code</button></form><div class="actions">' + button('start', 'Start camera') + button('stop', 'Stop') + button('switch', 'Switch camera') + button('full', 'Full screen') + '</div><div role="status" id="scanstate"></div></section>';
+export const scanner = (title, attendance = false) => '<section class="scan" id="scan"><h2>' + title + '</h2><p>Scan a label or enter its code below.</p><video id="camera" muted playsinline></video><form id="manual">'+ (attendance ? '<label style="grid-column:1/-1" for="attendance-code">Enter Register Number</label>' : '') + '<input ' + (attendance ? 'id="attendance-code" ' : '') + 'aria-label="' + (attendance ? 'Enter Register Number' : 'Barcode') + '" name="code" autocomplete="off" placeholder="Enter barcode" required><button>Read code</button></form><div class="actions">' + button('start', attendance ? 'Open Camera' : 'Start camera') + button('stop', 'Stop') + button('switch', 'Switch camera') + button('full', 'Full screen') + '</div><div role="status" id="scanstate"></div></section>';
 async function decoder() {
   if ('BarcodeDetector' in window) {
     const formats = await BarcodeDetector.getSupportedFormats();
@@ -36,6 +36,7 @@ async function decoder() {
                 if (hits[0] && running) callback({
                   getText: () => hits[0].rawValue
                 });
+                else if (running) callback(null);
               }
             } catch {}
             if (running) setTimeout(frame, 120);
@@ -76,7 +77,8 @@ function beep(ok) {
     o.onended = () => a.close();
   } catch {}
 }
-export function bindScan(fn) {
+export function bindScan(fn, { presentation = false } = {}) {
+  let held = null, blankSince = null;
   let busy = false,
     last = '',
     at = 0;
@@ -84,7 +86,9 @@ export function bindScan(fn) {
     if ($('#scanstate')) $('#scanstate').textContent = m;
   };
   async function read(code, camera = false) {
-    if ($('#modal')?.open || busy || camera && last === code && Date.now() - at < 2200) return;
+    if (!code.trim() || $('#modal')?.open || busy) return;
+    if (camera && (presentation ? held === code : last === code && Date.now() - at < 2200)) return;
+    if (camera && presentation) held = code;
     busy = true;
     last = code;
     at = Date.now();
@@ -103,6 +107,7 @@ export function bindScan(fn) {
   $('#manual').onsubmit = e => {
     e.preventDefault();
     const input = e.target.elements.code;
+    if (busy && presentation) return;
     read(input.value);
     input.value = '';
     input.focus();
@@ -140,8 +145,16 @@ export function bindScan(fn) {
       device = media.getVideoTracks()[0].getSettings().deviceId;
       const v = $('#camera');
       v.classList.add('on');
-      const c = await r.decodeFromStream(media, v, res => {
-        if (res && token === epoch) read(res.getText(), true);
+      const c = await r.decodeFromStream(media, v, (res, error) => {
+        if (token !== epoch) return;
+        if (res) {
+          blankSince = null;
+          read(res.getText(), true);
+        } else if (presentation && (!error || error.name === 'NotFoundException')) {
+          // Require a sustained empty view to tolerate occasional missed frames.
+          blankSince ??= Date.now();
+          if (Date.now() - blankSince >= 500) held = null;
+        }
       });
       if (token !== epoch) {
         c.stop();

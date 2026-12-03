@@ -12,62 +12,23 @@ function profile(s, a) {
   return '<div class="row">' + (image(a.photo) || '<span class="icon">' + h(a.name[0]) + '</span>') + '<div><h2>' + h(a.name) + '</h2><small>' + h([a.id, a.department, 'Year ' + a.year, a.section, a.email].filter(Boolean).join(' · ')) + '</small></div></div><p>' + h(v ? 'Currently inside' : 'Outside') + ' · Today’s entry ' + h(date(todayEntry?.entry)) + ' · ' + visits.length + ' visits</p>' + (a.email ? '<p>' + history.length + ' borrowed · ' + history.filter(x => x.returned).length + ' returned · ' + pending.length + ' pending · ' + pending.filter(x => x.due < day()).length + ' overdue · ' + Math.max(0, s.settings.limit - pending.length) + ' remaining</p>' : '') + (pending.length ? table(['Authorized book', 'Copy', ...(a.email ? ['Due', 'Days'] : [])], pending.map(l => [bookOf(s, l.copy).name, l.copy, ...(a.email ? [l.due, Math.abs(diff(l.due, day())) + (l.due < day() ? ' overdue' : ' remaining')] : [])])) : '<span class="pill">No Pending Books</span>');
 }
 export function attendance() {
-  let mode = 'checkin',
-    student = '',
-    carried = [],
-    blocked = false;
-  $('#work').innerHTML = '<div class="actions">' + btn('in', 'Check-in', true) + btn('out', 'Check-out') + '</div>' + scanner('Scan student ID') + '<div class="panel" id="detail">Select a student to view attendance.</div><small>Use designated bag storage where approved by the college.</small>';
-  function set(m) {
-    mode = m;
-    student = '';
-    carried = [];
-    blocked = false;
-    $('#scan h2').textContent = 'Scan student ID · ' + (m === 'checkin' ? 'Check-in' : 'Check-out');
-    $('#detail').textContent = 'Ready for student ID';
-    $('#in').classList.toggle('primary', m === 'checkin');
-    $('#out').classList.toggle('primary', m === 'checkout');
-  }
-  $('#in').onclick = () => set('checkin');
-  $('#out').onclick = () => set('checkout');
+  $('#work').innerHTML = scanner('Student attendance', true) +
+    '<section class="panel" id="detail" aria-live="polite">Ready for a student ID.</section>';
+  const panel = $('#detail');
   bindScan(async code => {
-    let s = await read();
-    if (student && mode === 'checkout') {
-      if (!openLoans(s, student).some(l => l.copy === code)) {
-        blocked = true;
-        $('#warning').textContent = 'Unauthorized book · ' + code + ' · Remove it before checkout';
-        throw Error('Unauthorized book');
-      }
-      if (!carried.includes(code)) carried.push(code);
-      $('#checked').textContent = carried.join(', ');
-      return;
-    }
-    const a = row(s, 'students', code);
-    if (mode === 'checkin') {
-      await change('checkin', {
-        student: code
-      });
-      s = await read();
-      $('#detail').innerHTML = profile(s, a);
-      toast('Checked in');
-      return;
-    }
-    demand(activeVisit(s, code), 'No active visit');
-    student = code;
-    $('#scan h2').textContent = 'Scan each carried copy';
-    $('#detail').innerHTML = profile(s, a) + '<p id="checked"></p><p class="danger" id="warning"></p><div class="actions">' + btn('clear', 'Restart verification') + btn('confirm', 'Books verified · Confirm exit', true) + '</div>';
-    $('#clear').onclick = () => set('checkout');
-    $('#confirm').onclick = async () => {
-      demand(!blocked, 'Restart verification after removing the unauthorized copy');
-      const v = activeVisit(s, student);
-      await change('checkout', {
-        student,
-        carried,
-        verified: true
-      });
-      set('checkout');
-      $('#detail').textContent = a.name + ' checked out · ' + Math.max(0, Math.round((Date.now() - Date.parse(v.entry)) / 60000)) + ' minutes inside';
-    };
-  });
+    // Retain the scan ID across transport failures and page reloads.
+    const key = 'attendance.pending.' + (window.LIBRARY_CONFIG.url || 'demo') + '.' + code;
+    const requestId = sessionStorage.getItem(key) || crypto.randomUUID();
+    sessionStorage.setItem(key, requestId);
+    const visit = await change('attendanceScan', { student: code, requestId });
+    sessionStorage.removeItem(key);
+    const seconds = Math.max(0, Math.floor((Date.parse(visit.exit) - Date.parse(visit.entry)) / 1000));
+    panel.innerHTML = '<h2>' + h(visit.name) + '</h2><p>' + h(visit.student) +
+      '</p><strong>' + (visit.exit ? 'Checked out' : 'Checked in') +
+      '</strong><p>Entry · ' + h(date(visit.entry)) + '</p>' +
+      (visit.exit ? '<p>Exit · ' + h(date(visit.exit)) + '</p><p>Visit duration · ' +
+        Math.floor(seconds / 60) + ' min ' + seconds % 60 + ' sec</p>' : '');
+  }, { presentation: true });
 }
 export function circulation() {
   let student = '',
