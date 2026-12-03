@@ -1,3 +1,4 @@
+import { attachment } from '../_shared/slip.mjs';
 import { apply } from '../_shared/domain.mjs';
 import { env, mutate } from '../_shared/backend.ts';
 const escapeText = (t: string) => String(t).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
@@ -26,7 +27,7 @@ Deno.serve(async req => {
       n.lease = lease;
       n.attempts++;
       n.next = new Date(now + 300000).toISOString();
-      return structuredClone(n);
+      return {...structuredClone(n),receipt:s.receipts.find((r:any)=>r.id===n.id)};
     });
     if (!n) break;
     if (n.skip) continue;
@@ -44,6 +45,7 @@ Deno.serve(async req => {
           from,
           to: [n.email],
           subject: n.subject,
+          ...(n.receipt ? {attachments:[await attachment(n.receipt)]} : {}),
           text: n.body,
           html: '<div style="max-width:640px;margin:auto;font:16px/1.6 Arial;color:#142b39"><h1 style="background:#142b39;color:white;padding:24px">' + escapeText(n.subject) + '</h1><div style="padding:16px;border-left:4px solid #16785f">' + escapeText(n.body).replaceAll('\n', '<br>') + '</div></div>'
         }),

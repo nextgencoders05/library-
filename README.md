@@ -22,9 +22,9 @@ The demo starts with 30 students, 50 editions and 150 individually labelled copi
 
 - Print **assets/demo-labels.pdf** at actual size. The signed-in sidebar links to this sheet. Start with student **001030** and copy **LIB-TML-00150**. Keep register numbers as text.
 - At **Login / Logout**, select **Open Camera** or use **Enter Register Number**. Scan or type 001030 to check in. Remove the card fully before presenting it again.
-- At **Book Sector**, identify 001030, choose Issue Book and scan LIB-TML-00150. Set the basket quantity to the number of distinct copies. Preview and confirm. The receipt supports printing and a PDF download. To read another receipt later, a librarian can rescan the student and an admin can use Reports → Transactions.
+- At **Book Sector**, identify 001030, select **Issue Book** and enter **9780000000491**. Check stock and price, choose a quantity and return date, then select **Confirm Issue**. Save the issue PDF with its **Scan to return** QR. The receipt is also available in student history.
 - At **Login / Logout**, submit 001030 again to close its open visit automatically. The desk shows exit time and visit duration. A later submission starts a new visit.
-- At **Book Sector**, identify the student again and select Return Book. Scan matching copies, choose each condition and confirm. Returned damaged, lost or maintenance copies stay unavailable. Daily fines use whole Asia/Kolkata calendar days after the due date.
+- At **Book Sector**, identify the student, select **Return Book** and scan the QR on their PDF. A single-copy loan returns immediately with the selected condition. For a multi-copy receipt choose **Return all** or select the copies received and their condition. A new receipt lists returned copies and any loans still due. Old loans issued before QR support can still be returned by physical copy label.
 - At **Entry Books**, scan **9780000000491** to add stock to an existing edition. A new ISBN opens the edition form. Choose manual registration when there is no publisher code. Print the generated labels. Find a title, ISBN or copy under **Copy labels & condition** to replace damaged labels or update a copy's condition.
 - In **Admin → Students**, add a student or import **assets/student-template.csv**. Set the register column to Text in spreadsheet software. Duplicate registration aborts the batch. Search the table to print a group of IDs. Deactivation preserves attendance and loan history.
 - In **Admin → Reports**, choose a report, date range and search term. Export the filtered CSV or print. **Test today’s reminders** evaluates current pending loans against today's Kolkata date and records simulated emails. The seed includes loans near reminder dates. Demo Mode never calls the mail provider.
@@ -113,3 +113,12 @@ The optional label test requires PyMuPDF and the native ZXing-C 2.3 library (Lin
 - GitHub Pages publishing sources: https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site
 
 **Updating an existing Live installation:** Deploy the updated `desk` Edge Function and publish the frontend together. The attendance toggle reuses the existing versioned transaction and audit tables. Existing open visits remain valid.
+
+## Circulation update
+Publish the frontend and deploy both `desk` and `mail` Edge Functions. Keep the `supabase/functions/_shared/` folder in the static site and .nojekyll at the root. The receipt viewer imports its shared PDF and QR modules from this folder. Runtime credentials remain in Supabase Secrets. The existing JSONB records, atomic versioned commit and unique open-copy index support this change without an additional SQL migration.
+
+The issue QR contains a random transaction token. The authenticated return action verifies the student, original issue transaction and currently open copy loans. A later loan of the same copy has a different transaction. Successful issue and return transactions enqueue PDF mail separately. Demo Mode simulates delivery. The return PDF lists every loan still outstanding for the student when that return committed.
+
+Standard receipt PDFs include vector QR modules and can be generated offline. For non-Western text the renderer loads pdfmake 0.2.20 with embedded Noto fonts for Latin, Tamil and Devanagari. The browser has a canvas fallback. The hosted Unicode rendering path requires the pinned npm dependency to be available to the Edge build.
+
+Run `node --test tests/*.test.mjs` and `node tests/circulation-workflow.mjs`. The latter requires the Python dependencies listed for the label test. It renders the actual issue PDF, decodes its QR with ZXing and passes the decoded text to the return scanner callback. See tests/results.txt for execution coverage.

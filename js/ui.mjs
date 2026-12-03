@@ -1,4 +1,5 @@
-import { receiptPDF } from './receipt-pdf.mjs';
+import {receiptPDF} from './receipt-pdf.mjs';
+import { qrSvg, renderSlip } from '../supabase/functions/_shared/slip.mjs';
 export const $ = q => document.querySelector(q),
   esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({
     '&': '&amp;',
@@ -100,7 +101,8 @@ export function labels(ids, title) {
   document.querySelectorAll('[data-svg]').forEach(b => b.onclick = () => download(b.dataset.svg + '.svg', barcode(b.dataset.svg), 'image/svg+xml'));
 }
 export function receipt(r) {
-  modal('Library receipt', image(r.logo) + '<span class="eyebrow">' + esc(r.college) + '</span><h2>' + esc(r.type === 'issue' ? 'Books issued' : 'Books returned') + '</h2><p>' + esc(r.name) + ' · ' + esc(r.student) + ' · ' + esc(r.email) + '</p><small>' + esc(date(r.time)) + ' · ' + esc(r.id) + '</small>' + table(['Title', 'Copy', 'Issued', 'Due', 'Returned', 'Fine'], r.lines.map(l => [l.name, l.copy, l.issued, l.due, l.returned || '—', l.fine])) + '<p>' + r.lines.length + ' copies · ' + esc(r.contact) + '</p>' + button('print', 'Print receipt') + button('pdf', 'Download PDF'));
+  const pdf=renderSlip(r).catch(()=>receiptPDF(r));
+  modal('Library receipt', image(r.logo) + '<span class="eyebrow">' + esc(r.college) + '</span><h2>' + esc(r.type === 'issue' ? 'Books issued' : 'Book returned successfully') + '</h2><p>' + esc(r.name) + ' · ' + esc(r.student) + ' · ' + esc(r.email) + '</p><small>' + esc(date(r.time)) + ' · ' + esc(r.id) + '</small>' + table(['Title', 'Copy', 'Issued', 'Due', 'Returned', 'Fine'], r.lines.map(l => [l.name, l.copy, l.issued, l.due, l.returned || '—', l.fine])) + '<p>' + r.lines.length + ' copies · ' + esc(r.contact) + '</p>' + (r.token ? '<figure>'+qrSvg(r.token)+'<figcaption>Scan to return</figcaption></figure>' : '') + (r.remaining ? '<h3>Still due · '+r.remaining.length+'</h3>'+table(['Title','Copy','Return by'],r.remaining.map(l=>[l.name,l.copy,l.due])) : '') + button('print', 'Print receipt') + button('pdf', 'Download PDF'));
   $('#print').onclick = () => print();
-  $('#pdf').onclick = () => download('Receipt-' + r.id + '.pdf', receiptPDF(r), 'application/pdf');
+  $('#pdf').onclick = async () => download('Receipt-' + r.id + '.pdf', await pdf, 'application/pdf');
 }

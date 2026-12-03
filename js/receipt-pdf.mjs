@@ -1,3 +1,4 @@
+import {modules} from '../supabase/functions/_shared/slip.mjs';
 // Embed high-resolution canvas pages so the browser's Unicode fonts also work in PDF.
 export function receiptPDF(r) {
   const chunks = [],
@@ -52,6 +53,12 @@ export function receiptPDF(r) {
     y += 47;
   }
   page();
+  if(r.token){
+    const matrix=modules(r.token);
+    ctx.fillStyle='#000';
+    matrix.forEach((row,iy)=>row.forEach((dark,ix)=>{if(dark)ctx.fillRect(78+ix*6,y+iy*6,6,6)}));
+    y+=matrix.length*6+46;line('Scan to return',true);
+  }
   line(r.name + ' · ' + r.student, true);
   line(r.email);
   line(new Date(r.time).toLocaleString('en-IN', {
@@ -71,6 +78,7 @@ export function receiptPDF(r) {
     if (a.returned) line('Returned ' + a.returned + '     Fine ₹' + a.fine);
     y += 18;
   }
+  if(r.remaining){line('Still due: '+r.remaining.length,true);for(const l of r.remaining)line(l.name+' · '+l.copy+' · '+l.due)}
   save();
   push('%PDF-1.4\n');
   obj(1, () => push('<< /Type /Catalog /Pages 2 0 R >>'));

@@ -1,21 +1,24 @@
-✔ Demo login, role projection, retry-safe inventory and competing issue operations (28.223476ms)
-✔ Live authentication network failure never opens a demo session (2.43741ms)
-✔ Code 128B checksum, stop character and quiet zones for a leading-zero ID (5.445402ms)
-✔ Manual scanner retains leading zeros and permission-denied camera reports error (2.523323ms)
-✔ Live domain replay after a lost response returns original result, including after another scan (3.491558ms)
-✔ Security desk handles mixed IDs, manual double-submit, camera presence, re-entry, storage failure and reload (3312.252461ms)
-✔ Edge validates Auth user, denies escalation, rechecks CAS conflicts and retries queued receipt (96.832217ms)
-✔ Seed contains 30 students, 50 editions, 150 copies, overdue and completed loans (10.174271ms)
-✔ Registration through return, receipts and repeat-safe reminders (4.817689ms)
-✔ Desk roles, invalid IDs, limits and duplicate basket (4.519776ms)
-✔ Restocking preserves the loans of existing copies (3.627023ms)
-ℹ tests 11
+✔ Demo login, role projection, retry-safe inventory and competing issue operations (53.347616ms)
+✔ Live authentication network failure never opens a demo session (4.750592ms)
+✔ Code 128B checksum, stop character and quiet zones for a leading-zero ID (11.146544ms)
+✔ Manual scanner retains leading zeros and permission-denied camera reports error (4.02053ms)
+✔ Live domain replay after a lost response returns original result, including after another scan (10.150392ms)
+✔ Security desk handles mixed IDs, manual double-submit, camera presence, re-entry, storage failure and reload (3391.191165ms)
+✔ Edge validates Auth user, denies escalation, rechecks CAS conflicts and retries queued receipt (174.002057ms)
+✔ Competing edition issues and a replayed return through the authenticated Edge handler (80.242075ms)
+✔ UPC allocation, custom deadline, QR partial and complete return, repeated requests and reissue (112.249613ms)
+✔ Seed contains 30 students, 50 editions, 150 copies, overdue and completed loans (21.03145ms)
+✔ Registration through return, receipts and repeat-safe reminders (8.230314ms)
+✔ Desk roles, invalid IDs, limits and duplicate basket (13.849796ms)
+✔ Restocking preserves the loans of existing copies (5.409618ms)
+ℹ tests 13
 ℹ suites 0
-ℹ pass 11
+ℹ pass 13
 ℹ fail 0
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 7467.551529
+ℹ duration_ms 7708.015695
+PASS: student identification, manual ISBN lookup, missing price, unknown code, custom due date, double Confirm Issue, rendered PDF decoded by ZXing, simulated camera QR return and duplicate frame, final stock.
 PASS: ZXing decoded all five sample labels from the rendered A4 sheet: ['001029', '001030', '9780000000491', 'LIB-TML-00149', 'LIB-TML-00150']
-Attendance input and persistence tests used simulated camera decoder callbacks, DOM controls and browser storage. The Chromium walkthrough was attempted but its executable was missing. Physical-camera and hosted Supabase tests were not run.
+Workflow controls, storage and camera frames used test fixtures; the PDF, QR encoder/decoder, circulation rules and receipt bytes were real. The authenticated Edge tests mocked database RPC, Auth and Resend. Physical phone scanning, a hosted Supabase commit, inbox delivery, and the optional Unicode font engine were not verified. The Playwright walkthrough was attempted; the Chromium executable was missing.

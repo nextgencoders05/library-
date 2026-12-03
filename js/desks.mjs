@@ -1,5 +1,5 @@
 import { $, esc as h, field, select, table, date, button as btn, modal, values, receipt, labels, image, toast } from './ui.mjs';
-import { day, diff, shift, row, openLoans, activeVisit, cond, demand } from './domain.mjs';
+import { day, diff, shift, row, editionStock, returnGroup, openLoans, activeVisit, cond, demand } from './domain.mjs';
 import { scanner, bindScan } from './scanner.mjs';
 import { read, change } from './store.mjs';
 const bookOf = (s, c) => row(s, 'books', row(s, 'book_copies', c).book);
@@ -31,111 +31,90 @@ export function attendance() {
   }, { presentation: true });
 }
 export function circulation() {
-  let student = '',
-    action = '',
-    basket = [],
-    conditions = {},
-    target = 1;
-  $('#work').innerHTML = scanner('Scan student ID') + '<div id="detail"></div>';
-  async function show() {
-    const s = await read(),
-      a = row(s, 'students', student),
-      history = s.borrowing_items.filter(l => l.student === student);
-    $('#detail').innerHTML = '<section class="panel">' + profile(s, a) + '<div class="actions">' + btn('issue', 'Issue Book', true) + btn('return', 'Return Book') + btn('next', 'Next student') + '</div><div id="basket"></div><details><summary>Borrowing history</summary>' + table(['Book', 'Copy', 'Issued', 'Due', 'Returned'], history.map(l => [bookOf(s, l.copy).name, l.copy, l.issued, l.due, l.returned || 'Pending'])) + '</details></section>';
-    for (const act of ['issue', 'return']) $('#' + act).onclick = () => {
-      action = act;
-      basket = [];
-      conditions = {};
-      target = 1;
-      $('#scan h2').textContent = 'Scan physical copy · ' + act;
-      paint(s);
-    };
-    $('#next').onclick = clear;
-    const receipts = s.receipts.filter(r => r.student === student).reverse();
-    if (receipts.length) {
-      const area = $('#detail details');
-      area.insertAdjacentHTML('beforeend', select('receiptId', receipts.map(r => r.id), null, 'Receipt number') + btn('readReceipt', 'View receipt'));
-      $('#readReceipt').onclick = () => receipt(receipts.find(r => r.id === $('[name=receiptId]').value));
+  let student='', action='', busy=false;
+  const root=$('#work');
+  root.innerHTML=scanner('Scan student ID')+'<div id="detail"></div>';
+  const stage=$('#detail'), title=$('#scan h2'), input=$('#manual').elements.code;
+  function mode(next){
+    action=next;
+    const label={issue:'Scan Book UPC / ISBN',return:'Scan return QR'}[next]||'Scan student ID';
+    title.textContent=label;
+    $('#start').textContent='Open Camera';
+    input.placeholder=next==='issue'?'Enter UPC / ISBN':next==='return'?'Enter return QR token':'Enter register number';
+    input.setAttribute('aria-label',input.placeholder);
+    if($('#basket'))$('#basket').innerHTML=next==='return'?select('singleCondition',cond,'Good','Single-copy return condition'):'';
+    input.focus();
+  }
+  function clear(){student='';stage.innerHTML='';mode('')}
+  function show(s){
+    const a=row(s,'students',student), loans=s.borrowing_items.filter(l=>l.student===student);
+    stage.innerHTML='<section class="panel">'+profile(s,a)+'<div class="actions">'+btn('issue','Issue Book',true)+btn('return','Return Book')+btn('next','Next student')+'</div><div id="basket"></div><details><summary>Borrowing history</summary>'+table(['Title','Copy','Issued','Return by','Returned'],loans.map(l=>[bookOf(s,l.copy).name,l.copy,l.issued,l.due,l.returned||'Pending']))+'</details></section>';
+    $('#issue').onclick=()=>{if(!busy)mode('issue')};
+    $('#return').onclick=()=>{if(!busy){mode('return');if(!$('#camera').srcObject)$('#start').click()}};
+    $('#next').onclick=()=>{if(!busy)clear()};
+    const prior=s.receipts.filter(r=>r.student===student).reverse();
+    if(prior.length){
+      stage.querySelector('details').insertAdjacentHTML('beforeend',select('receiptId',prior.map(r=>r.id),null,'Receipt number')+btn('readReceipt','View receipt'));
+      $('#readReceipt').onclick=()=>receipt(prior.find(r=>r.id===$('[name=receiptId]').value));
     }
-    if (action) paint(s);
   }
-  function clear() {
-    action = '';
-    student = '';
-    basket = [];
-    $('#detail').innerHTML = '';
-    $('#scan h2').textContent = 'Scan student ID';
+  async function save(type,p,requestId){
+    if(busy)return;
+    busy=true;
+    const pending='circ.pending.'+(window.LIBRARY_CONFIG.url||'demo')+JSON.stringify([student,type,p]);
+    try{
+      requestId=sessionStorage.getItem(pending)||requestId;
+      sessionStorage.setItem(pending,requestId);
+      const id=await change(type,{student,...p,requestId});
+      sessionStorage.removeItem(pending);
+      clear();
+      try{receipt(row(await read(),'receipts',id))}
+      catch{modal('Transaction recorded','<p>Receipt '+h(id)+' was saved.</p>'+btn('loadSaved','Retrieve receipt'));
+        $('#loadSaved').onclick=async()=>receipt(row(await read(),'receipts',id))}
+
+    }finally{busy=false}
   }
-  function paint(s) {
-    $('#basket').innerHTML = '<h3>' + h(action === 'issue' ? 'Issue basket' : 'Return basket') + '</h3>' + field('quantity', target, 'number', true, 'Copies in this transaction') + table(['Title', 'Copy', 'Author', 'Publisher', 'ISBN / UPC', 'Category', 'Total', 'Issued', 'Available', 'Condition'], basket.map(c => {
-      const b = bookOf(s, c),
-        copies = s.book_copies.filter(x => x.book === b.id),
-        loans = openLoans(s);
-      return [b.name, c, b.author, b.publisher, b.id, b.category, copies.length, copies.filter(x => loans.some(l => l.copy === x.id)).length, copies.filter(x => x.condition === 'Good' && !loans.some(l => l.copy === x.id)).length, conditions[c] || 'Good'];
-    })) + basket.map(c => image(bookOf(s, c).cover) + (action === 'return' ? select(c, cond, conditions[c] || 'Good', c + ' condition') : '')).join('') + '<div class="actions">' + btn('preview', 'Preview transaction') + btn('empty', 'Clear basket') + '</div>';
-    const q = $('[name=quantity]');
-    q.min = 1;
-    q.onchange = () => target = Number(q.value);
-    $('#basket').querySelectorAll('select').forEach(e => e.onchange = () => conditions[e.name] = e.value);
-    $('#empty').onclick = () => {
-      basket = [];
-      paint(s);
-    };
-    $('#preview').onclick = () => {
-      demand(basket.length && basket.length === target, 'Scan the selected number of unique copies');
-      if (action === 'issue') demand(row(s, 'students', student).active && openLoans(s, student).length + basket.length <= s.settings.limit, 'Inactive account or borrowing limit exceeded');
-      modal('Confirm ' + action, '<p>' + h(aName(s)) + ' · ' + basket.length + ' copies · ' + day() + '</p>' + table(['Book', 'Copy', 'Due', 'Condition'], basket.map(c => [bookOf(s, c).name, c, action === 'issue' ? shift(day(), s.settings.days) : openLoans(s, student).find(x => x.copy === c)?.due, conditions[c] || 'Good'])) + btn('commit', 'Confirm ' + action, true));
-      const requestId = crypto.randomUUID();
-      $('#commit').onclick = async e => {
-        e.target.disabled = true;
-        try {
-          const id = await change(action, {
-            student,
-            copies: basket,
-            conditions,
-            requestId
-          });
-          clear();
-          async function openSavedReceipt() {
-            const latest = await read();
-            receipt(row(latest, 'receipts', id));
-          }
-          try {
-            await openSavedReceipt();
-          } catch {
-            modal('Transaction recorded', '<p>Receipt ' + h(id) + ' was saved. Reconnect to retrieve it.</p>' + btn('retryReceipt', 'Retrieve receipt'));
-            $('#retryReceipt').onclick = openSavedReceipt;
-          }
-        } finally {
-          if ($('#commit')) $('#commit').disabled = false;
-        }
-      };
+  function issueForm(s,b){
+    const stock=editionStock(s,b.id);
+    const max=Math.min(stock.available.length,s.settings.limit-openLoans(s,student).length);
+    const price=b.price==null||String(b.price).trim()===''?'Price not recorded':'₹'+b.price;
+    $('#basket').innerHTML='<h3>'+h(b.name)+'</h3>'+(image(b.cover)||'<p>Cover not recorded</p>')+
+      table(['Author','Publisher','Edition','Category','UPC / ISBN','Price per copy','Total','Issued','Available'],[[b.author,b.publisher,b.edition,b.category,b.id,price,stock.total,stock.issued,stock.available.length]])+
+      (max>0?'<form id="issueForm"><label>Quantity<input name="quantity" type="number" value="1" min="1" max="'+max+'" required></label>'+field('due',shift(day(),s.settings.days),'date',true,'Return by')+'<button class="primary">Confirm Issue</button></form>':'<p>No copies available within the borrowing limit.</p>');
+    if(max<=0)return;
+    const f=$('#issueForm'); f.elements.due.min=day();
+    const requestId=crypto.randomUUID();
+    f.onsubmit=async e=>{e.preventDefault();await save('issue',{edition:b.id,quantity:+f.elements.quantity.value,due:f.elements.due.value},requestId)};
+  }
+  function returns(s,token,condition){
+    const {receipt:r,outstanding}=returnGroup(s,student,token);
+    const requestId=crypto.randomUUID();
+    if(r.lines.length===1)return save('return',{token,copies:[outstanding[0].copy],conditions:{[outstanding[0].copy]:condition}},requestId);
+    $('#basket').innerHTML='<h3>Outstanding copies</h3><form id="returnForm">'+outstanding.map(l=>'<label><span><input type="checkbox" value="'+h(l.copy)+'"> '+h(bookOf(s,l.copy).name)+' · '+h(l.copy)+'</span></label>'+select(l.copy,cond,'Good','Condition')).join('')+'<div class="actions">'+btn('selected','Return selected',true)+btn('all','Return all')+'</div></form>';
+    const f=$('#returnForm');
+    f.onsubmit=async e=>{
+      e.preventDefault();
+      const copies=Array.from(f.querySelectorAll('input')).filter(x=>x.checked||e.submitter?.id==='all').map(x=>x.value);
+      demand(copies.length,'Select at least one returned copy');
+      await save('return',{token,copies,conditions:Object.fromEntries(copies.map(c=>[c,f.elements.namedItem(c).value]))},requestId);
     };
   }
-  const aName = s => row(s, 'students', student).name;
-  bindScan(async c => {
-    const s = await read();
-    if (!action) {
-      row(s, 'students', c);
-      student = c;
-      await show();
-      return;
+  mode('');
+  bindScan(async code=>{
+    if(busy)return;
+    const s=await read();
+    if(!action){row(s,'students',code);student=code;show(s);return}
+    if(action==='issue'){
+      $('#basket').innerHTML='';
+      const b=s.books.find(b=>b.id===code);demand(b,'Book not found');issueForm(s,b);return;
     }
-    if (s.books.some(b => b.id === c)) {
-      const b = row(s, 'books', c);
-      const copies = s.book_copies.filter(x => x.book === b.id),
-        issued = new Set(openLoans(s).map(l => l.copy));
-      $('#editionPreview')?.remove();
-      $('#basket').insertAdjacentHTML('afterbegin', '<div id="editionPreview" class="panel">' + image(b.cover) + '<h3>' + h(b.name) + '</h3><p>' + h([b.author, b.publisher, b.category, b.id].join(' · ')) + '</p>' + table(['Total', 'Issued', 'Available', 'Issue date', 'Due date'], [[copies.length, copies.filter(x => issued.has(x.id)).length, copies.filter(x => x.condition === 'Good' && !issued.has(x.id)).length, day(), shift(day(), s.settings.days)]]) + '</div>');
-      toast(b.name + ' · Scan the unique copy label');
-      return;
-    }
-    row(s, 'book_copies', c);
-    demand(!basket.includes(c), 'Copy already in basket');
-    demand(action === 'return' ? openLoans(s, student).some(l => l.copy === c) : row(s, 'book_copies', c).condition === 'Good' && !openLoans(s).some(l => l.copy === c), 'Copy unavailable for this action');
-    basket.push(c);
-    paint(s);
-  });
+    // Existing pre-QR loans can still be returned by their physical copy label.
+    const legacy=openLoans(s,student).find(l=>l.copy===code&&!s.receipts.find(r=>r.id===l.transaction)?.token);
+    if(legacy){await save('return',{copies:[legacy.copy]},crypto.randomUUID());return}
+    const condition=$('[name=singleCondition]')?.value||'Good';
+    $('#basket').innerHTML=select('singleCondition',cond,condition,'Single-copy return condition');
+    await returns(s,code,condition);
+  },{presentation:true});
 }
 export function inventory() {
   const area = $('#work');

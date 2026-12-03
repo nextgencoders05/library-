@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { seed } from '../js/seed.mjs';
 import { tables } from '../js/domain.mjs';
+let capturedPdf;
 let handler,
   state,
   providerCalls = 0,
@@ -33,6 +34,8 @@ globalThis.fetch = async (url, opt) => {
     status: opt.headers.Authorization === 'Bearer valid' ? 200 : 401
   });
   if (url.includes('api.resend.com')) {
+    const body=JSON.parse(opt.body);
+    if(body.attachments)capturedPdf=Buffer.from(body.attachments[0].content,"base64");
     providerCalls++;
     return Response.json({
       id: 'provider-test'
@@ -114,6 +117,7 @@ test('Edge validates Auth user, denies escalation, rechecks CAS conflicts and re
   note().next = '2000-01-01';
   await mail(req('job-test'));
   assert.equal(note().status, 'sent');
+  assert.equal(capturedPdf.subarray(0,4).toString(), '%PDF');
   const count = providerCalls;
   await mail(req('job-test'));
   assert.equal(providerCalls, count);
@@ -122,4 +126,25 @@ test('Edge validates Auth user, denies escalation, rechecks CAS conflicts and re
     mode: 'read',
     role: 'librarian'
   }))).status, 400);
+});
+
+test('Competing edition issues and a replayed return through the authenticated Edge handler',async()=>{
+  state=seed();version=0;conflicts=0;providerError=false;
+  state.staff_profiles=[{id:'staff',role:'librarian',active:true}];
+  const write=(action,payload)=>desk(req('valid',{mode:'write',role:'librarian',action,payload}));
+  const edition=state.books.at(-1).id;
+  const orders=['001029','001030'].map(student=>({student,edition,quantity:2,requestId:crypto.randomUUID()}));
+  const results=await Promise.all(orders.map(p=>write('issue',p)));
+  assert.deepEqual(results.map(r=>r.status).sort(),[200,400]);
+  const win=results.findIndex(r=>r.ok), {result:id}=await results[win].json();
+  assert.equal((await (await write('issue',orders[win])).json()).result,id);
+  const receipt=state.receipts.find(r=>r.id===id);
+  assert.equal(new Set(receipt.lines.map(l=>l.copy)).size,2);
+  const ret={student:orders[win].student,token:receipt.token,copies:receipt.lines.map(l=>l.copy),requestId:crypto.randomUUID()};
+  const returned=await Promise.all([write('return',ret),write('return',ret)]);
+  const ids=await Promise.all(returned.map(r=>r.json()));
+  assert.equal(ids[0].result,ids[1].result);assert.ok(ids[0].result);
+  const delivered=await mail(req('job-test'));assert.equal(delivered.status,200);
+  assert.equal(state.notifications.find(n=>n.id===id).status,'sent');
+  assert.equal(state.notifications.find(n=>n.id===ids[0].result).status,'sent');
 });

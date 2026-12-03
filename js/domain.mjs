@@ -32,6 +32,20 @@ export const openLoans = (s, id) => s.borrowing_items.filter(x => !x.returned &&
 export const activeVisit = (s, id) => s.attendance.find(x => x.student === id && !x.exit);
 const required = (x, fields) => fields.forEach(k => demand(typeof x[k] === 'string' && x[k].trim() && x[k].length <= 4000, 'Enter ' + k));
 const integer = (v, min, max) => demand(Number.isInteger(+v) && +v >= min && +v <= max, 'Value must be a whole number between ' + min + ' and ' + max);
+export function editionStock(s, edition) {
+  const copies = s.book_copies.filter(c => c.book === edition);
+  const issued = new Set(openLoans(s).map(l => l.copy));
+  return {total: copies.length, issued: copies.filter(c => issued.has(c.id)).length,
+    available: copies.filter(c => c.condition === 'Good' && !issued.has(c.id))};
+}
+export function returnGroup(s, student, token) {
+  const receipt = s.receipts.find(r => r.type === 'issue' && token && r.token === token);
+  demand(receipt, 'Invalid return QR');
+  demand(receipt.student === student, 'This QR belongs to another student');
+  const outstanding = openLoans(s, student).filter(l => l.transaction === receipt.id);
+  demand(outstanding.length, 'All copies from this receipt have already been returned');
+  return {receipt, outstanding};
+}
 const allowed = {
   edition: ["inventory", "librarian"],
   attendanceScan: ['security'],
@@ -45,12 +59,18 @@ const allowed = {
 export function apply(s, role, act, p = {}, now = new Date().toISOString(), actor = role) {
   demand(role === 'admin' || allowed[act]?.includes(role), 'Permission denied');
   const requestId = p.requestId;
+  const circulationRequest = act === 'issue' && p.edition
+    ? JSON.stringify([p.student, p.edition, Number(p.quantity), p.due || null])
+    : act === 'return' && 'token' in p
+      ? JSON.stringify([p.student, p.token, (p.copies || []).map(c => [c,p.conditions?.[c] || 'Good']).sort()])
+      : null;
   if (requestId) {
     demand(typeof requestId === 'string' && requestId.length <= 80, 'Invalid request ID');
     const prior = s.audit_logs.find(x => x.requestId === requestId && x.actor === actor);
     if (prior) {
       demand(prior.action === act, 'Request ID conflict');
       if (act === 'attendanceScan') demand(prior.result.student === p.student, 'Scan ID belongs to another student');
+      if (prior.circulationRequest || circulationRequest) demand(prior.circulationRequest === circulationRequest,'Request ID conflict');
       return prior.result;
     }
   }
@@ -65,6 +85,7 @@ export function apply(s, role, act, p = {}, now = new Date().toISOString(), acto
     time: now,
     ...(requestId ? {
       requestId,
+      ...(circulationRequest ? {circulationRequest} : {}),
       result
     } : {})
   });
@@ -164,10 +185,30 @@ export function apply(s, role, act, p = {}, now = new Date().toISOString(), acto
       v.exit = now;
     }
   } else if (act === 'issue' || act === 'return') {
-    const a = row(s, 'students', p.student),
-      ids = p.copies;
+    const a = row(s, 'students', p.student);
+    let ids = p.copies;
+    let deadline = shift(today, s.settings.days);
+    if (act === 'issue' && p.edition) {
+      row(s,'books',p.edition);
+      integer(p.quantity,1,s.settings.limit);
+      const stock = editionStock(s,p.edition);
+      demand(stock.available.length >= +p.quantity,'Insufficient available copies');
+      ids = stock.available.map(c => c.id).sort().slice(0,+p.quantity);
+      deadline = p.due || deadline;
+      demand(/^\d{4}-\d{2}-\d{2}$/.test(deadline) && Number.isFinite(Date.parse(deadline)) &&
+        shift(deadline,0) === deadline && deadline >= today,'Choose a valid return date');
+    }
+    if (act === 'return' && 'token' in p) {
+      const {outstanding} = returnGroup(s,a.id,p.token);
+      demand(Array.isArray(ids) && ids.every(c => outstanding.some(l => l.copy === c)),
+        'One or more selected copies are no longer outstanding on this receipt');
+    }
     demand(Array.isArray(ids) && ids.length && new Set(ids).size === ids.length, 'Scan distinct copies');
     const loans = openLoans(s, a.id);
+    if (act === 'return' && !p.token) {
+      const protectedIssues=new Set(s.receipts.filter(r=>r.qrRequired).map(r=>r.id));
+      demand(!loans.some(l=>ids.includes(l.copy)&&protectedIssues.has(l.transaction)),'Scan the original return QR');
+    }
     if (act === 'issue') demand(a.active && loans.length + ids.length <= s.settings.limit, 'Inactive account or borrowing limit exceeded');
     const lines = [];
     for (const c of ids) {
@@ -182,7 +223,7 @@ export function apply(s, role, act, p = {}, now = new Date().toISOString(), acto
           copy: c,
           student: a.id,
           issued: today,
-          due: shift(today, s.settings.days),
+          due: deadline,
           returned: null
         };
         add('borrowing_items', l);
@@ -222,6 +263,8 @@ export function apply(s, role, act, p = {}, now = new Date().toISOString(), acto
       college: s.settings.college,
       contact: s.settings.contact,
       logo: s.settings.logo,
+      ...(act === 'issue' ? {token: 'LIB-R-' + crypto.randomUUID(), qrRequired: Boolean(p.edition)} :
+        {remaining: openLoans(s,a.id).map(l => ({copy:l.copy, due:l.due, name:row(s,'books',row(s,'book_copies',l.copy).book).name}))}),
       lines
     };
     add('receipts', receipt);
